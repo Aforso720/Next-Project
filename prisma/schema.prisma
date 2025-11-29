@@ -1,0 +1,228 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../lib/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  // url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String @id @default(uuid())
+  email        String @unique
+  passwordHash String
+
+  name      String
+  avatarUrl String? @map("avatar_url")
+  role      Role    @default(USER)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  team       Team         @relation(fields: [teamId], references: [id])
+  teamId     String       @map("team_id")
+  Course     Course[]
+  Submission Submission[]
+  Enrollment Enrollment[]
+
+  @@map("users")
+}
+
+model Team {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  status    State    @default(PENDING)
+
+  name         String  @unique
+  avatarUrl    String? @map("avatar_url")
+  leaderUserId String  @map("leader_user_id")
+  description  String?
+
+  Users User[]
+
+  @@map("team")
+}
+
+model Course {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now()) @map("created_at")
+  updateAt  DateTime @updatedAt @map("updated_at")
+
+  title       String
+  slug        String @unique
+  description String
+  status      Status @default(DRAFT)
+
+  authorId      String          @map("author_id")
+  author        User            @relation(fields: [authorId], references: [id])
+  CourseSection CourseSection[]
+  Enrollment    Enrollment[]
+
+  @@index([status])
+  @@map("course")
+}
+
+model CourseSection {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now()) @map("created_at")
+  updateAt  DateTime @updatedAt @map("updated_at")
+
+  courseId     String         @map("course_id")
+  course       Course         @relation(fields: [courseId], references: [id])
+  title        String
+  order        Int
+  Theory       Theory[]
+  PracticeTask PracticeTask[]
+
+  @@unique([courseId, order])
+  @@index([courseId, order])
+  @@map("course_section")
+}
+
+model Theory {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now()) @map("created_at")
+  updateAt  DateTime @updatedAt @map("updated_at")
+
+  sectionId String        @map("section_id")
+  section   CourseSection @relation(fields: [sectionId], references: [id])
+  title     String
+  contentMd String        @map("content_md")
+  order     Int
+
+  @@unique([sectionId, order])
+  @@index([sectionId, order])
+  @@map("theory")
+}
+
+model PracticeTask {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now()) @map("created_at")
+  updateAt  DateTime @updatedAt @map("updated_at")
+
+  sectionId   String        @map("section_id")
+  section     CourseSection @relation(fields: [sectionId], references: [id])
+  title       String
+  statementMd String        @map("statement_md")
+  checkerKind Checker       @map("checker_kind")
+  maxScore    Int           @map("max_score")
+
+  timeLimitMs   Int?
+  memoryLimitMb Int?
+
+  externalRef String?
+  order       Int
+  Submission  Submission[]
+
+  @@unique([sectionId, order])
+  @@index([sectionId, order])
+  @@map("practice_task")
+}
+
+model Submission {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now()) @map("created_at")
+  updateAt  DateTime @updatedAt @map("updated_at")
+
+  taskId String       @map("task_id")
+  task   PracticeTask @relation(fields: [taskId], references: [id])
+  userId String       @map("user_id")
+  user   User         @relation(fields: [userId], references: [id])
+
+  payloadJson Json
+  status      StatusSubmission
+  score       Int?
+
+  externalAttemptId    String?
+  externalSubmissionId String?
+
+  @@index([taskId, userId, createdAt])
+  @@index([status])
+  @@map("submission")
+}
+
+model Enrollment {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now()) @map("created_at")
+  updateAt  DateTime @updatedAt @map("updated_at")
+
+  courseId String @map("course_id")
+  course   Course @relation(fields: [courseId], references: [id])
+  userId   String @map("user_id")
+  user     User   @relation(fields: [userId], references: [id])
+
+  progressPct Int
+
+  @@unique([userId, courseId])
+  @@index([courseId])
+  @@index([userId])
+  @@map("enrollment")
+}
+
+model LibraryTheory {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now()) @map("created_at")
+  updateAt  DateTime @updatedAt @map("updated_at")
+
+  slug      String @unique
+  status    Status @default(DRAFT)
+  title     String
+  contentMd String @map("content_md")
+
+  @@index([status])
+  @@map("library_theory")
+}
+
+model LibraryPractice {
+  id        String   @id @default(uuid())
+  createdAt DateTime @default(now()) @map("created_at")
+  updateAt  DateTime @updatedAt @map("updated_at")
+
+  title       String
+  statementMd String  @map("statement_md")
+  checkerKind Checker @map("checker_kind")
+  maxScore    Int     @map("max_score")
+
+  timeLimitMs   Int?
+  memoryLimitMb Int?
+  externalRef   String?
+
+  slug   String @unique
+  status Status @default(DRAFT)
+
+  @@index([status])
+  @@map("library_practice")
+}
+
+enum StatusSubmission {
+  PENDING
+  RUNNING
+  PASSED
+  FAILED
+  ERROR
+}
+
+enum Checker {
+  INTERNAL
+  EXTERNAL_STEPIK
+  LTI
+}
+
+enum Status {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum State {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum Role {
+  USER
+  ADMIN
+}
